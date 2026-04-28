@@ -1,0 +1,223 @@
+import axios from 'axios'
+
+const BASE = 'http://localhost:8000/api'
+
+export interface Message {
+  role:    'user' | 'assistant'
+  content: string
+}
+
+// ── Degree Planner ────────────────────────────────────────────────────────────
+
+export interface DegreePlannerRequest {
+  message:              string
+  completed_courses:    string[]
+  conversation_history: Message[]
+  student_type?:        'new' | 'current'
+  interests?:           string[]
+  course_history?:      { course: string; semester: string }[]
+}
+
+export interface CourseCard {
+  course_id:         string
+  title:             string
+  course_type:       'Core' | 'Elective'
+  credits:           number
+  is_completed:      boolean
+  prerequisites_met: boolean
+}
+
+export interface SemesterBlock {
+  label:   string
+  courses: CourseCard[]
+}
+
+export interface ProgressData {
+  core_completed_credits:     number
+  core_remaining_credits:     number
+  core_completed_count:       number
+  core_remaining_count:       number
+  elective_completed_credits: number
+  elective_remaining_credits: number
+  elective_completed_count:   number
+  elective_remaining_count:   number
+  total_completed_credits:    number
+  total_remaining_credits:    number
+  total_completed_count:      number
+  total_remaining_count:      number
+  percent_complete:           number
+}
+
+export interface DegreePlannerResponse {
+  narrative:           string
+  progress:            ProgressData
+  recommended_courses: CourseCard[]
+  semester_plan:       SemesterBlock[]
+  remaining_core:      CourseCard[]
+  remaining_elective:  CourseCard[]
+  choice_group_notes:  string[]
+  invalid_courses:     string[]
+  corrections:         any[]
+}
+
+export const degreePlannerChat = async (
+  data: DegreePlannerRequest
+): Promise<DegreePlannerResponse> => {
+  const res = await axios.post(`${BASE}/degree-planner/chat`, data)
+  return res.data
+}
+
+export interface DegreePlannerPlanRequest {
+  completed_courses:    string[]
+  courses_per_semester?: number
+  max_semesters?:        number
+  core_per_semester?:    number | null
+  elective_per_semester?: number | null
+  interests?:            string[]
+  course_history?:       { course: string; semester: string }[]
+}
+
+export interface DegreePlannerPlanResponse {
+  plan: { semester: number; courses: { course_id: string; title: string; course_type: string }[] }[]
+  warnings: string[]
+  progress: {
+    total_completed: number
+    core_completed: number
+    elective_completed: number
+    total_remaining: number
+    core_remaining: number
+    elective_remaining: number
+    percent_complete: number
+  }
+  invalid_courses: any[]
+  next_semester_label?: string | null
+  semester_headings?:   string[]
+}
+
+export const degreePlannerPlan = async (
+  data: DegreePlannerPlanRequest
+): Promise<DegreePlannerPlanResponse> => {
+  const res = await axios.post(`${BASE}/degree-planner/plan`, data)
+  return res.data
+}
+
+export interface HighlightCourse {
+  course_id: string
+  title: string
+}
+
+export interface HighlightCertificate {
+  cert_title: string
+}
+
+export const getHighlightCourses = async (): Promise<HighlightCourse[]> => {
+  const res = await axios.get(`${BASE}/courses`)
+  return res.data
+}
+
+export const getHighlightCertificates = async (): Promise<HighlightCertificate[]> => {
+  const res = await axios.get(`${BASE}/certificates`)
+  return res.data
+}
+
+// ── Career Mentor ─────────────────────────────────────────────────────────────
+
+export interface CareerMentorRequest {
+  message:              string
+  conversation_history: Message[]
+  completed_courses?:   string[]
+  student_type?:        'new' | 'current'
+  course_history?:      { course: string; semester: string }[]
+}
+
+export interface CareerMentorCertificate {
+  cert_title: string
+  total_credits: number
+  overview: string
+  course_id: string[][]
+  skills_taught: string[]
+  completed_courses_for_certificate: string[]
+  remaining_course_groups: string[][]
+  remaining_course_count: number
+  is_eligible_now: boolean
+}
+
+export interface CareerMentorResponse {
+  response:    string
+  corrections: any[]
+  removed:     any[]
+  job_role:    {
+    job_title:        string
+    technical_skills: string[]
+    soft_skills:      string[]
+    score:            number
+  } | null
+  matched_certificates: CareerMentorCertificate[]
+  valid_completed_courses?: string[]
+  invalid_profile_courses?: any[]
+}
+
+export const careerMentorChat = async (
+  data: CareerMentorRequest
+): Promise<CareerMentorResponse> => {
+  const res = await axios.post(`${BASE}/career-mentor/chat`, data)
+  return res.data
+}
+
+// ── Skills Gap ────────────────────────────────────────────────────────────────
+
+export interface SkillsGapRequest {
+  completed_courses:    string[]
+  target_job:           string
+  conversation_history: Message[]
+  message:              string
+}
+
+export interface SkillsGapResponse {
+  response:           string
+  corrections:        any[]
+  removed:            any[]
+  job_role:           any
+  confidence_warning: string | null
+  gap: {
+    matched:           { skill: string; type: string }[]
+    missing_technical: string[]
+    missing_soft:      string[]
+  }
+  recommendations:    Record<string, { course_id: string; title: string }[]>
+  student_skills:     string[]
+  invalid_courses:    any[]
+  /** Present for resume upload when structured LLM parse failed but keyword fallback ran */
+  resume_parse_note?: string | null
+  resume_data?:      Record<string, unknown>
+}
+
+export const skillsGapAnalyze = async (
+  data: SkillsGapRequest
+): Promise<SkillsGapResponse> => {
+  const res = await axios.post(`${BASE}/skills-gap/analyze`, data)
+  return res.data
+}
+// ── Skills Gap — resume upload ────────────────────────────────────────────────
+
+export const skillsGapAnalyzeResume = async (
+  file:           File,
+  targetJob:      string,
+  jobDescription: string
+): Promise<SkillsGapResponse> => {
+  const form = new FormData()
+  form.append('file',            file)
+  form.append('target_job',      targetJob)
+  form.append('job_description', jobDescription)
+
+  // Let axios set multipart boundary automatically — a manual Content-Type breaks uploads.
+  const res = await axios.post(`${BASE}/skills-gap/analyze-resume`, form)
+  return res.data
+}
+export interface SkillsGapRequest {
+  completed_courses:    string[]
+  target_job:           string
+  job_description:      string    
+  conversation_history: Message[]
+  message:              string
+}
